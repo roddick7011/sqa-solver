@@ -126,44 +126,132 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   // 登入後訂閱 Realtime（雲端變更即時同步到本地）
+  // - 每個 effect 有自己的 token：舊 channel 的 CLOSED 回呼不能覆蓋新 channel 狀態
+  //   （React StrictMode 會 mount → cleanup → mount，removeChannel 會觸發舊 channel CLOSED）
+  // - CHANNEL_ERROR / TIMED_OUT / CLOSED 會自動退避重連，不需手動重整
   useEffect(() => {
-    if (!user) return
-    setRealtimeStatus('connecting')
-    const channel = subscribeToChanges(user.id, {
-      onNoteUpsert: async (cloud: any) => {
-        const note = noteFromCloud(cloud)
-        const existing = await db.notes
-          .filter(n => n.profileId === note.profileId && n.createdAt === note.createdAt)
-          .first()
-        if (existing && existing.id != null) {
-          await db.notes.put({ ...note, id: existing.id })
-        } else {
-          await db.notes.add(note)
-        }
-      },
-      onNoteDelete: async (cloudId: string) => {
-        // 從 cloudId 推算本地 id（uuidFromNumber 規則）
-        const localNotes = await db.notes.toArray()
-        for (const n of localNotes) {
-          if (n.id != null && uuidFromNumber(n.id) === cloudId) {
-            await db.notes.delete(n.id)
-            break
+    if (!user) {
+      setRealtimeStatus('offline')
+      return
+    }
+
+    let disposed = false
+    let seq = 0
+    let activeChannel: ReturnType<typeof subscribeToChanges> = null
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let reconnectAttempts = 0
+    let lastStatus: AuthContextValue['realtimeStatus'] = 'connecting'
+
+    function clearReconnectTimer() {
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+    }
+
+    function scheduleReconnect() {
+      if (disposed || reconnectTimer !== null) return
+      const delay = Math.min(1000 * 2 ** reconnectAttempts, 15000)
+      reconnectAttempts += 1
+      console.info(`[sqa] realtime ${delay}ms 後重連（第 ${reconnectAttempts} 次）`)
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null
+        if (disposed) return
+        const old = activeChannel
+        activeChannel = null
+        seq += 1 // 讓舊 channel 之後的回呼全部失效
+        if (old) void unsubscribeFromChanges(old)
+        connect()
+      }, delay)
+    }
+
+    function connect() {
+      if (disposed) return
+      clearReconnectTimer()
+      const token = ++seq
+      const isValid = () => !disposed && token === seq
+      lastStatus = 'connecting'
+      setRealtimeStatus('connecting')
+
+      const channel = subscribeToChanges(user!.id, {
+        onNoteUpsert: async (cloud: any) => {
+          if (!isValid()) return
+          const note = noteFromCloud(cloud)
+          const existing = await db.notes
+            .filter(n => n.profileId === note.profileId && n.createdAt === note.createdAt)
+            .first()
+          if (existing && existing.id != null) {
+            await db.notes.put({ ...note, id: existing.id })
+          } else {
+            await db.notes.add(note)
           }
-        }
-      },
-      onProfileUpsert: async (cloud: any) => {
-        const profile = profileFromCloud(cloud)
-        await db.profiles.put(profile)
-      },
-      onProfileDelete: async (cloudId: string) => {
-        await db.profiles.delete(cloudId)
-      },
-      onStatusChange: (status) => {
-        setRealtimeStatus(status)
-      },
-    })
+        },
+        onNoteDelete: async (cloudId: string) => {
+          if (!isValid()) return
+          // 從 cloudId 推算本地 id（uuidFromNumber 規則）
+          const localNotes = await db.notes.toArray()
+          for (const n of localNotes) {
+            if (n.id != null && uuidFromNumber(n.id) === cloudId) {
+              await db.notes.delete(n.id)
+              break
+            }
+          }
+        },
+        onProfileUpsert: async (cloud: any) => {
+          if (!isValid()) return
+          const profile = profileFromCloud(cloud)
+          await db.profiles.put(profile)
+        },
+        onProfileDelete: async (cloudId: string) => {
+          if (!isValid()) return
+          await db.profiles.delete(cloudId)
+        },
+        onStatusChange: (status) => {
+          if (!isValid()) return // 忽略已淘汰 channel 的 CLOSED 等回呼
+          lastStatus = status
+          setRealtimeStatus(status)
+          if (status === 'SUBSCRIBED') {
+            reconnectAttempts = 0
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            scheduleReconnect()
+          }
+        },
+      })
+      activeChannel = channel
+      if (!channel) {
+        lastStatus = 'offline'
+        setRealtimeStatus('offline')
+      }
+    }
+
+    // 手機切回前景或網路恢復時，若還沒訂閱成功就立刻重連（不等退避計時器）
+    function reconnectIfNeeded() {
+      if (disposed || lastStatus === 'SUBSCRIBED') return
+      clearReconnectTimer()
+      const old = activeChannel
+      activeChannel = null
+      seq += 1
+      if (old) void unsubscribeFromChanges(old)
+      reconnectAttempts = 0
+      connect()
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') reconnectIfNeeded()
+    }
+    window.addEventListener('online', reconnectIfNeeded)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+
+    connect()
+
     return () => {
-      unsubscribeFromChanges(channel)
+      disposed = true
+      seq += 1 // 清理後不再接受任何舊 channel 回呼
+      clearReconnectTimer()
+      window.removeEventListener('online', reconnectIfNeeded)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      const old = activeChannel
+      activeChannel = null
+      if (old) void unsubscribeFromChanges(old)
       setRealtimeStatus('offline')
     }
   }, [user?.id])

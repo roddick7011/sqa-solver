@@ -5,7 +5,7 @@ import { db } from '../db/db'
 
 export default function RealtimeStatusPanel() {
   const { user, realtimeStatus, syncing } = useAuth()
-  const cloudCfg = localStorage.getItem('sqa:supabase-url') ? 's 已連線' : '未連線'
+  const cloudCfg = localStorage.getItem('sqa:supabase-url') ? '已設定' : '未設定'
   const profileCount = useLiveQuery(() => db.profiles.count()) ?? 0
   const noteCount = useLiveQuery(() => db.notes.count()) ?? 0
 
@@ -77,7 +77,7 @@ export default function RealtimeStatusPanel() {
       )}
       {(realtimeStatus === 'CLOSED' || realtimeStatus === 'offline') && user && (
         <div className="text-amber-700 text-[11px]">
-          ⚠️ 尚未連線。重新整理頁面試試。
+          ⚠️ 尚未連線，正在自動重新連線…（若持續未恢復可重整頁面）
         </div>
       )}
     </div>
