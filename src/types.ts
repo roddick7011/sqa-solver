@@ -1,4 +1,6 @@
 // 共用型別定義
+import type { MathFigure } from './ai/mathFigure'
+
 export type Stage = 'junior' | 'senior'  // 國中 / 高中
 export type Grade = 7 | 8 | 9 | 10 | 11 | 12
 
@@ -42,7 +44,8 @@ export interface WrongNote {
 
   // 題目
   questionText: string
-  questionImage?: string  // base64 dataURL
+  questionImage?: string  // base64 dataURL（淡化原圖，永遠保留）
+  questionFigure?: MathFigure  // 🆕 數學五類重畫圖（實驗版，向量）
 
   // AI 解答
   aiSolution: string

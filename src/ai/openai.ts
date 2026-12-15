@@ -1,5 +1,5 @@
 import type { AISolver, AIConfig, CornellAnalysis, CornellAnalysisInput, SolveInput, SolveOutput } from './types'
-import { CORNELL_ANALYSIS_PROMPT, SOLVER_SYSTEM_PROMPT } from './types'
+import { CORNELL_ANALYSIS_PROMPT, FIGURE_REQUEST_PROMPT, SOLVER_SYSTEM_PROMPT } from './types'
 import { tryParseCornellAnalysis, tryParseSolverOutput } from './parse'
 
 // 對 5xx / 429 自動重試（最多 3 次，間隔 1.5s）
@@ -181,7 +181,7 @@ function buildOpenAIUserContent(input: SolveInput) {
 
   parts.push({
     type: 'text',
-    text: `${ctx}\n\n題目：\n${input.questionText || '(請看圖片)'}`,
+    text: `${ctx}${input.requestFigure ? FIGURE_REQUEST_PROMPT : ''}\n\n題目：\n${input.questionText || '(請看圖片)'}`,
   })
 
   return parts

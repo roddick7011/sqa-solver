@@ -12,6 +12,8 @@ import { useAuth } from '../contexts/AuthContext'
 import { pushNote } from '../cloud/sync'
 import { notifySyncError } from '../utils/notify'
 import CornellEditor from '../components/CornellEditor'
+import FigureRedrawing from '../components/FigureRedrawing'
+import type { MathFigure } from '../ai/mathFigure'
 
 const DRAFT_KEY = 'sqa:pending-solution'
 
@@ -31,6 +33,7 @@ export default function NotePage() {
   const [tagsInput, setTagsInput] = useState('')
   const [questionText, setQuestionText] = useState('')
   const [questionImage, setQuestionImage] = useState<string | undefined>()
+  const [questionFigure, setQuestionFigure] = useState<MathFigure | undefined>()
   const [aiSolution, setAiSolution] = useState('')
   const [saved, setSaved] = useState(false)
   const [editingId, setEditingId] = useState<number | undefined>(undefined)
@@ -51,6 +54,7 @@ export default function NotePage() {
         setTagsInput(n.tags.join(', '))
         setQuestionText(n.questionText)
         setQuestionImage(n.questionImage)
+        setQuestionFigure(n.questionFigure)
         setAiSolution(n.aiSolution)
         setChapterId(n.chapterId)  // 🆕 讀取章節
         setEditingId(n.id)
@@ -63,6 +67,7 @@ export default function NotePage() {
           const d = JSON.parse(raw)
           setQuestionText(d.questionText || '')
           setQuestionImage(d.questionImage)
+          setQuestionFigure(d.questionFigure)
           setAiSolution(d.aiSolution || '')
           setNotes(d.aiSolution || '')
           setCues(d.aiCues || '')
@@ -122,6 +127,7 @@ export default function NotePage() {
       chapterId,  // 🆕 章節
       questionText,
       questionImage,
+      questionFigure,
       aiSolution,
       cues,
       notes,
@@ -208,6 +214,13 @@ export default function NotePage() {
             <div className="font-semibold text-sm mb-2">📋 題目</div>
             <div className="space-y-3">
               {questionImage && <img src={questionImage} className="rounded-xl max-h-72 w-full object-contain bg-slate-100" />}
+              {questionFigure && questionFigure.type !== 'none' && (
+                <FigureRedrawing
+                  figure={questionFigure}
+                  originalImage={questionImage}
+                  showCompare={false}
+                />
+              )}
               {questionText && (
                 <div className="text-sm whitespace-pre-wrap text-slate-700">
                   {questionText}

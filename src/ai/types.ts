@@ -1,16 +1,20 @@
 // AI 解題抽象層
 // 重點：抽換 provider 不影響 UI；任何 OpenAI 相容 API 也能用。
+import type { MathFigure } from './mathFigure'
+
 export interface SolveInput {
   questionText: string
   questionImage?: string  // dataURL, e.g. "data:image/jpeg;base64,..."
   subjectName: string     // 用於 prompt 提���（國文 / 數學 / ...）
   gradeLabel: string      // 用於 prompt 提示���七年級 / 高二 / ...）
   ignoreMarks?: boolean   // 🆕 是否忽略手寫標記（紅筆/藍筆/螢光筆）
+  requestFigure?: boolean // 🆕 數學圖形重畫實驗版
 }
 
 export interface SolveOutput {
   solution: string        // 純文字詳解
   question_clean?: string // 🆕 AI 謄寫的乾淨題目（純文字）
+  questionFigure?: MathFigure // 🆕 數學五類圖形結構化重畫資料
   cues?: string           // 康乃爾左欄（單元 / 概念 / 公式）
   summary?: string        // 康乃爾底部（考點 / 技巧 / 注意事項）
 }
@@ -120,6 +124,11 @@ export const SOLVER_SYSTEM_PROMPT = `【語言規範 — 最重要，必須嚴�
 請用以下 JSON 格式回傳（不要用 markdown code block 包，直接給 JSON）：
 {
   "question_clean": "把圖片中的題目純文字謄寫出來（忽略所有紅筆/藍筆/螢光筆/鉛筆標記，只保留原始印刷題目）。如果沒有圖片，這個欄位可以填空字串。",
+  "question_figure": {
+    "figure_type": "none | geometry | function | number_line | coordinate_plane | table",
+    "title": "圖形標題（可省略）",
+    "caption": "圖形說明（可省略）"
+  },
   "solution": "完整詳解（含步驟與 💡 關鍵概念）",
   "cues": "本題涵蓋的單元與概念（用 • 條列 3-6 項，例如：• 一元二次方程式\n• 配方法\n• 判別式）",
   "summary": "本題想考什麼、用了什麼解題技巧、注意事項（2-5 句話，含『本題想考』『運用技巧』『注意事項』三段）"
@@ -128,7 +137,20 @@ export const SOLVER_SYSTEM_PROMPT = `【語言規範 — 最重要，必須嚴�
 - 如果題目複雜跨多個單元，cues 可以列出多個，但每項要精簡（一行內）
 - summary 不要超過 80 字，盡量濃縮
 - question_clean 必須是純文字（不要 JSON、不要 markdown code block）
-- 嚴格使用上述 JSON 鍵名，不要多加欄位`
+- 嚴格使用上述 JSON 鍵名，不要多加欄位
+
+【數學圖形重畫 — 實驗版，只有收到「需要重畫數學圖形」時才填 question_figure】
+只支援以下五類，且只能回傳結構化資料，絕對不要回傳原始 SVG、HTML 或任意程式碼：
+1. geometry（幾何圖）：points 用相對座標（建議 0～100，x 向右、y 向上）；segments、angles、marks、labels 只引用 points 裡已有的點名。
+2. function（函數圖）：curves[].expression 只寫常見單一變數 x 的表達式（例如 x^2-2x+1、2x+3、sqrt(x)），不可寫等式或區間；另給 x_min/x_max/y_min/y_max。
+3. number_line（數線）：給 min、max、step、unit；points 用 value/label/open，intervals 用 from/to/from_open/to_open/label。
+4. coordinate_plane（座標圖）：給 x_min/x_max/y_min/y_max/step；lines/polygons 用 points 陣列，points 用 x/y/label，circles 用 center/radius。
+5. table（表格）：headers + rows，全部為純文字。
+若圖片沒有可重畫的數學圖、圖形是照片/插圖/地圖/簡體字/不確定、或無法可靠轉成上述結構，question_figure 一律回 {"figure_type":"none"}，不要猜。`
+
+// 給康乃爾分析獨立呼叫的 prompt（不解題，只補 cues/summary）
+// 重畫圖形的 user prompt 提示（只有數學科實驗版會附加）
+export const FIGURE_REQUEST_PROMPT = '\n⚠️ 本題是數學科實驗版：請依圖片產生 question_figure 結構化重畫資料，支援 geometry / function / number_line / coordinate_plane / table 五類；不確定或非這五類一律回 {"figure_type":"none"}。不要回原始 SVG、HTML 或程式碼。'
 
 // 給康乃爾分析獨立呼叫的 prompt（不解題，只補 cues/summary）
 export const CORNELL_ANALYSIS_PROMPT = `你是台灣中學的導師，會根據已經有的題目與詳解，幫學生填寫康乃爾筆記法的兩個欄位。

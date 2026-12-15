@@ -9,6 +9,8 @@ import ImageCropper from '../components/ImageCropper'
 import { useAuth } from '../contexts/AuthContext'
 import { cleanDocument, type CleanResult, type FadeParams } from '../utils/cleanImage'
 import CategorizeModal, { type Category } from '../components/CategorizeModal'
+import FigureRedrawing from '../components/FigureRedrawing'
+import type { MathFigure } from '../ai/mathFigure'
 
 const DRAFT_KEY = 'sqa:pending-solution'
 
@@ -42,6 +44,7 @@ export default function QuestionPage() {
   const [compressing, setCompressing] = useState(false)
   const [ignoreMarks, setIgnoreMarks] = useState(false) // 🆕 忽略手寫標記
   const [cleanedQuestion, setCleanedQuestion] = useState('') // 🆕 AI 謄寫的乾淨題目
+  const [questionFigure, setQuestionFigure] = useState<MathFigure | undefined>() // 🆕 數學五類重畫圖（實驗版）
   const [cleanedImage, setCleanedImage] = useState<string | undefined>() // 清理後的圖片（永遠存入錯題本） // 🆕 清理後的圖片（state，非 ref）
   const [cleanResult, setCleanResult] = useState<CleanResult | null>(null) // 🆕 清理結果
   const [fadeParams, setFadeParams] = useState<FadeParams>({
@@ -119,6 +122,7 @@ export default function QuestionPage() {
         setError('')
       }
 
+      const isMath = !sub || sub.id.includes('math')
       const result = await solver.solve(
         {
           questionText: text,
@@ -126,12 +130,14 @@ export default function QuestionPage() {
           subjectName: sub?.name ?? '一般題目',
           gradeLabel: s && g ? `${STAGE_LABELS[s]}・${GRADE_LABELS[g]}` : '不分年級',
           ignoreMarks,  // 🆕
+          requestFigure: Boolean(image && isMath), // 🆕 數學圖形重畫實驗版
         },
         abortRef.current.signal,
       )
       setSolution(result.solution)
       setAiCues(result.cues ?? '')
       setAiSummary(result.summary ?? '')
+      setQuestionFigure(result.questionFigure)
       // 🆕 用 AI 謄寫的乾淨題目取代（如果 AI 有回傳）
       if (result.question_clean) {
         setText(result.question_clean)
@@ -164,6 +170,7 @@ export default function QuestionPage() {
       // 純文字題也有圖（等同掃描檔），以後不需要回頭找原圖
       questionText: cleanedQuestion || text,
       questionImage: cleanedImage || image || undefined,
+      questionFigure,
       aiSolution: solution,
       aiCues,
       aiSummary,
@@ -178,6 +185,7 @@ export default function QuestionPage() {
       chapterId: cat.chapterId,
       questionText: cleanedQuestion || text,
       questionImage: cleanedImage || image || undefined,
+      questionFigure,
       aiSolution: solution,
       aiCues,
       aiSummary,
@@ -335,6 +343,15 @@ export default function QuestionPage() {
               {formatAnswer(solution)}
             </div>
           </div>
+
+          {/* 🆕 數學五類重畫圖（實驗版）：只在 AI 有回傳結構化圖形時顯示 */}
+          {questionFigure && questionFigure.type !== 'none' && (
+            <FigureRedrawing
+              figure={questionFigure}
+              originalImage={cleanedImage || image}
+              showCompare
+            />
+          )}
 
           {/* 🆕 淡化參數 + 前後預覽 */}
           {cleanResult && (

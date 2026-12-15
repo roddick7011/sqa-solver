@@ -1,9 +1,12 @@
 // 解析 AI 回傳（可能是純文字、JSON、或 markdown code block 包 JSON）
 import type { CornellAnalysis } from './types'
+import { normalizeMathFigure } from './mathFigure'
+import type { MathFigure } from './mathFigure'
 
 export function tryParseSolverOutput(raw: string): {
   solution: string
   question_clean?: string  // 🆕
+  questionFigure?: MathFigure // 🆕
   cues?: string
   summary?: string
 } {
@@ -15,6 +18,7 @@ export function tryParseSolverOutput(raw: string): {
         return {
           solution: typeof parsed.solution === 'string' ? parsed.solution : raw,
           question_clean: typeof parsed.question_clean === 'string' ? parsed.question_clean : undefined,  // 🆕
+          questionFigure: normalizeMathFigure(parsed.question_figure) ?? undefined,
           cues: typeof parsed.cues === 'string' ? parsed.cues : undefined,
           summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
         }
