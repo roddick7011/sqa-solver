@@ -1,13 +1,14 @@
 import type { AISolver, AIConfig, CornellAnalysis, CornellAnalysisInput, SolveInput, SolveOutput } from './types'
 import { CORNELL_ANALYSIS_PROMPT, FIGURE_REQUEST_PROMPT, SOLVER_SYSTEM_PROMPT } from './types'
 import { tryParseCornellAnalysis, tryParseSolverOutput } from './parse'
+import { fetchAI, resolveBrowserBaseUrl, withOpenCodeHeaders } from './http'
 
 // 對 5xx / 429 自動重試（最多 3 次，間隔 1.5s）
 async function fetchWithRetry(url: string, opts: RequestInit, maxRetries = 3): Promise<Response> {
   let lastErr: any
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      const res = await fetch(url, opts)
+      const res = await fetchAI(url, opts)
       if (res.ok) return res
       // 5xx 或 429 → 重試
       if ((res.status >= 500 || res.status === 429) && attempt < maxRetries - 1) {
@@ -37,6 +38,14 @@ export abstract class OpenAICompatSolver implements AISolver {
 
   constructor(protected cfg: AIConfig) {}
 
+  /** 實際要 fetch 的 chat/completions 網址（OpenCode 會被改寫到同源 proxy） */
+  protected endpointUrl(): string {
+    if (this.id === 'custom') {
+      return `${resolveBrowserBaseUrl(this.cfg.customBaseUrl || '')}/chat/completions`
+    }
+    return `${this.baseUrl}/chat/completions`
+  }
+
   validateConfig(): string | null {
     if (!this.cfg.apiKey) return '請填入 API Key'
     if (!this.modelName()) return '請選擇模型'
@@ -55,18 +64,15 @@ export abstract class OpenAICompatSolver implements AISolver {
       max_tokens: 2048,
     }
 
-    // Custom solver 用 user-config 的 baseUrl
-    const url = this.id === 'custom'
-      ? `${(this.cfg.customBaseUrl || '').replace(/\/$/, '')}/chat/completions`
-      : `${this.baseUrl}/chat/completions`
+    const url = this.endpointUrl()
 
     const res = await fetchWithRetry(url, {
       method: 'POST',
       signal,
-      headers: {
+      headers: withOpenCodeHeaders(url, {
         'content-type': 'application/json',
         ...this.apiKeyHeader(),
-      },
+      }),
       body: JSON.stringify(body),
     })
 
@@ -84,17 +90,15 @@ export abstract class OpenAICompatSolver implements AISolver {
   async analyzeCornell(input: CornellAnalysisInput, signal?: AbortSignal): Promise<CornellAnalysis> {
     const userContent = buildCornellOpenAIContent(input)
 
-    const url = this.id === 'custom'
-      ? `${(this.cfg.customBaseUrl || '').replace(/\/$/, '')}/chat/completions`
-      : `${this.baseUrl}/chat/completions`
+    const url = this.endpointUrl()
 
     const res = await fetchWithRetry(url, {
       method: 'POST',
       signal,
-      headers: {
+      headers: withOpenCodeHeaders(url, {
         'content-type': 'application/json',
         ...this.apiKeyHeader(),
-      },
+      }),
       body: JSON.stringify({
         model: this.modelName(),
         messages: [
@@ -117,17 +121,15 @@ export abstract class OpenAICompatSolver implements AISolver {
 
   async testConnection(signal?: AbortSignal): Promise<string> {
     const start = Date.now()
-    const url = this.id === 'custom'
-      ? `${(this.cfg.customBaseUrl || '').replace(/\/$/, '')}/chat/completions`
-      : `${this.baseUrl}/chat/completions`
+    const url = this.endpointUrl()
 
-    const res = await fetch(url, {
+    const res = await fetchAI(url, {
       method: 'POST',
       signal,
-      headers: {
+      headers: withOpenCodeHeaders(url, {
         'content-type': 'application/json',
         ...this.apiKeyHeader(),
-      },
+      }),
       body: JSON.stringify({
         model: this.modelName(),
         messages: [{ role: 'user', content: 'ping' }],

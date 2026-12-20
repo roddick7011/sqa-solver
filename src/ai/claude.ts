@@ -1,6 +1,7 @@
 import type { AISolver, AIConfig, CornellAnalysis, CornellAnalysisInput, SolveInput, SolveOutput } from './types'
 import { CORNELL_ANALYSIS_PROMPT, FIGURE_REQUEST_PROMPT, SOLVER_SYSTEM_PROMPT } from './types'
 import { tryParseCornellAnalysis, tryParseSolverOutput } from './parse'
+import { fetchAI } from './http'
 
 const CLAUDE_API_URL = 'https://api.anthropic.com/v1/messages'
 
@@ -28,7 +29,7 @@ export class ClaudeSolver implements AISolver {
       ],
     }
 
-    const res = await fetch(CLAUDE_API_URL, {
+    const res = await fetchAI(CLAUDE_API_URL, {
       method: 'POST',
       signal,
       headers: {
@@ -57,7 +58,7 @@ export class ClaudeSolver implements AISolver {
   async analyzeCornell(input: CornellAnalysisInput, signal?: AbortSignal): Promise<CornellAnalysis> {
     const userContent = buildCornellUserContent(input)
 
-    const res = await fetch(CLAUDE_API_URL, {
+    const res = await fetchAI(CLAUDE_API_URL, {
       method: 'POST',
       signal,
       headers: {
@@ -90,7 +91,7 @@ export class ClaudeSolver implements AISolver {
 
   async testConnection(signal?: AbortSignal): Promise<string> {
     const start = Date.now()
-    const res = await fetch(CLAUDE_API_URL, {
+    const res = await fetchAI(CLAUDE_API_URL, {
       method: 'POST',
       signal,
       headers: {

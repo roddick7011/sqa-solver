@@ -18,6 +18,7 @@ import { pushProfile, deleteCloudProfile, pullNotes, pullProfiles, pushNote } fr
 import { useAuth } from '../contexts/AuthContext'
 import { notifySyncError } from '../utils/notify'
 import RealtimeStatusPanel from '../components/RealtimeStatusPanel'
+import { isOpenCodeBaseUrl, resolveBrowserBaseUrl } from '../ai/http'
 
 type TestStatus =
   | { kind: 'idle' }
@@ -200,7 +201,7 @@ export default function SettingsPage() {
                 value={cfg.customBaseUrl}
                 onChange={e => setField('customBaseUrl', e.target.value)}
                 className="input"
-                placeholder="http://localhost:11434/v1"
+                placeholder="https://opencode.ai/inference/go/openai/v1"
               />
             </div>
             <div>
@@ -210,11 +211,21 @@ export default function SettingsPage() {
                 value={cfg.customModel}
                 onChange={e => setField('customModel', e.target.value)}
                 className="input"
-                placeholder="llava, qwen2-vl-7b, ..."
+                placeholder="deepseek-v4.1-flash"
               />
             </div>
-            <div className="text-xs text-slate-500">
-              常見本地/自架選項：Ollama（<code>llava</code> / <code>llama3.2-vision</code>）、LM Studio、OpenRouter、vLLM、LiteLLM Proxy。
+            <div className="text-xs text-slate-500 space-y-1">
+              <div>
+                常見本地/自架選項：Ollama（<code>llava</code> / <code>llama3.2-vision</code>）、LM Studio、OpenRouter、vLLM、LiteLLM Proxy。
+              </div>
+              <div>
+                OpenCode Go：Base URL 填 <code>https://opencode.ai/inference/go/openai/v1</code>，模型填 <code>deepseek-v4.1-flash</code>（或其他 Go 模型）。此端點不允許瀏覽器直連，App 會自動改走內建代理並補上 session 標頭。
+              </div>
+              {isOpenCodeBaseUrl(cfg.customBaseUrl) && (
+                <div className="text-emerald-700">
+                  ✓ 已自動辨識為 OpenCode 端點，實際請求會經：<code>{resolveBrowserBaseUrl(cfg.customBaseUrl)}</code>
+                </div>
+              )}
             </div>
           </>
         )}

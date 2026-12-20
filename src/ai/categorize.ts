@@ -4,6 +4,7 @@
 import { getChapters, getSubjects, STAGE_GRADES, STAGE_LABELS } from '../data/curriculum'
 import type { Grade, Stage } from '../types'
 import { loadAIConfig } from './solver'
+import { fetchAI, resolveBrowserBaseUrl, withOpenCodeHeaders } from './http'
 
 export interface CategorizeResult {
   stage: Stage
@@ -59,9 +60,13 @@ export async function categorizeQuestion(
   questionImage?: string,
 ): Promise<CategorizeResult> {
   const cfg = loadAIConfig()
-  const baseUrl = cfg.customBaseUrl || ''
-  const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`
-  const model = cfg.customModel || 'gpt-4o'
+  // 依 provider 選端點：custom 走 (proxy 化) customBaseUrl；openai 走 OpenAI 官方
+  const isCustom = cfg.provider === 'custom'
+  const baseUrl = isCustom
+    ? resolveBrowserBaseUrl(cfg.customBaseUrl || '')
+    : 'https://api.openai.com/v1'
+  const url = `${baseUrl}/chat/completions`
+  const model = isCustom ? (cfg.customModel || 'gpt-4o') : cfg.openaiModel
 
   // 組 user content（文字 + 可選圖片）
   const content: any[] = [{ type: 'text', text: buildPrompt(questionText) }]
@@ -73,15 +78,16 @@ export async function categorizeQuestion(
     })
   }
 
-  const headers: Record<string, string> = {
+  const baseHeaders: Record<string, string> = {
     'content-type': 'application/json',
   }
-  if (cfg.apiKey) headers['authorization'] = `Bearer ${cfg.apiKey}`
+  if (cfg.apiKey) baseHeaders['authorization'] = `Bearer ${cfg.apiKey}`
+  const headers = withOpenCodeHeaders(url, baseHeaders)
 
   // 重試 2 次（5xx）
   let res: Response | null = null
   for (let attempt = 0; attempt < 2; attempt++) {
-    res = await fetch(url, {
+    res = await fetchAI(url, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -96,7 +102,8 @@ export async function categorizeQuestion(
       await new Promise(r => setTimeout(r, 1500))
       continue
     }
-    throw new Error(`AI 分類失敗 ${res.status}`)
+    const errText = await res.text().catch(() => '')
+    throw new Error(`AI 分類失敗 ${res.status}: ${errText.slice(0, 200)}`)
   }
 
   if (!res?.ok) throw new Error('AI 分類失敗')

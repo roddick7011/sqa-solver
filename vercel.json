@@ -3,6 +3,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/api/supabase/(.*)", "destination": "https://ywswimsejtlgzwmydiud.supabase.co/$1" },
+    { "source": "/api/ai/opencode/(.*)", "destination": "https://opencode.ai/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
