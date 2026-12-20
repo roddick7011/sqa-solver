@@ -81,6 +81,11 @@ export function formatAnswer(s: string): string {
     .replace(/\\text\{([^{}]+)\}/g, '$1')
     .replace(/\\mathrm\{([^{}]+)\}/g, '$1')
     .replace(/\\,|\\;|\\:|\\!/g, ' ')
+    // ⚠️ 先處理字面 \n（AI 有時在 JSON 字串裡寫成「反斜線+n」兩個字元，不是真換行），
+    // 再處理 LaTeX 的 \\ 換行。順序不能反，否則 \\n 會被拆成「換行 + n」。
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, ' ')
     // 行內 \\ 換行 → 一般換行
     .replace(/\\\\/g, '\n')
     // 殘留的 \{ \} \_
