@@ -128,6 +128,16 @@ export default function SettingsPage() {
       <div className="card p-4 text-sm text-slate-600 space-y-1">
         <div>🔐 <b>API Key 只存在你的瀏覽器</b>，不會上傳到任何伺服器。</div>
         <div>💡 想用本地模型（例如 Ollama）請選「自訂」，把 base URL 填成 <code className="bg-slate-100 px-1 rounded">http://localhost:11434/v1</code>。</div>
+        {cfg.provider === 'custom' && (
+          <details className="text-xs text-slate-500 pt-1">
+            <summary className="cursor-pointer">🔎 本機實際請求設定（手機除錯用）</summary>
+            <div className="mt-1 font-mono break-all bg-slate-50 rounded p-2 space-y-0.5">
+              <div>Base URL：{cfg.customBaseUrl || '(空)'}</div>
+              <div>實際請求：{resolveBrowserBaseUrl(cfg.customBaseUrl || '')}/chat/completions</div>
+              <div>URL 已儲存？{localStorage.getItem('sqa:ai-config') ? '是' : '否'}</div>
+            </div>
+          </details>
+        )}
       </div>
 
       <div className="card p-4 space-y-3">

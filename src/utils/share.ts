@@ -14,7 +14,11 @@ export function encodeConfig(cfg: AIConfig): string {
     ct: cfg.provider === 'custom' ? cfg.customModel : '',
   }
   const json = JSON.stringify(minimal)
+  // base64url（不產生 + / =，避免複製到手機/通訊軟體時被換行或當成路徑符號）
   return PREFIX + btoa(unescape(encodeURIComponent(json)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
 }
 
 export interface DecodeResult {
@@ -25,8 +29,12 @@ export interface DecodeResult {
 
 export function decodeConfig(s: string): DecodeResult {
   try {
-    const trimmed = s.trim()
-    const payload = trimmed.startsWith(PREFIX) ? trimmed.slice(PREFIX.length) : trimmed
+    // 容忍手機複製時夾帶的換行、空白、全形空白
+    const trimmed = s.replace(/\u3000/g, ' ').replace(/\s+/g, '').trim()
+    let payload = trimmed.startsWith(PREFIX) ? trimmed.slice(PREFIX.length) : trimmed
+    // 還原 base64url → 標準 base64
+    payload = payload.replace(/-/g, '+').replace(/_/g, '/')
+    while (payload.length % 4 !== 0) payload += '='
     const json = decodeURIComponent(escape(atob(payload)))
     const parsed = JSON.parse(json)
     if (typeof parsed !== 'object' || !parsed.p) {
