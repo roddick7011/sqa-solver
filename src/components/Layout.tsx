@@ -9,15 +9,16 @@ import ProfileSetupModal from './ProfileSetupModal'
 
 export default function Layout() {
   const nav = useNavigate()
-  const { current, ready } = useProfile()
+  const { current, ready, profilesLoaded } = useProfile()
   const { user, signOut } = useAuth()
-  const notes = useLiveQuery(() => db.notes.toArray()) ?? []
+  const notes = useLiveQuery(() => db.notes.toArray(), [], []) ?? []
   const dueNotes = current ? notes.filter(n => n.profileId === current.id) : []
   const dueCount = filterDue(dueNotes).length
 
-  // 首次進入、若有 profile 但還沒 ready（currentId 還沒同步好），等一下
-  // 只有「已登入」才引導建 profile（未登入讓使用者自己到設定填 URL/Key）
-  const showSetup = !ready && !!user
+  // 重要：profilesLoaded=false 代表 IndexedDB 查詢還沒回來（不是真的沒有 profile），
+  // 這時不能顯示「建立第一個帳號」，否則每個頁面第一次 render 都會閃出這個視窗。
+  // 只有「已登入 + 查詢完成 + 真的沒有任何 active profile」才引導建立。
+  const showSetup = !ready && !!user && profilesLoaded
 
   return (
     <div className="min-h-full flex flex-col">
@@ -88,6 +89,9 @@ export default function Layout() {
 
       <main className="flex-1 max-w-screen-md w-full mx-auto px-4 py-4 pb-24">
         {(ready || !user) && <Outlet />}
+        {!ready && !!user && !profilesLoaded && (
+          <div className="text-center text-sm text-slate-400 py-8">載入中…</div>
+        )}
       </main>
 
       <footer className="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-100">
